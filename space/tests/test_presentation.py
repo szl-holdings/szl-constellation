@@ -55,11 +55,11 @@ def test_all_actual_pages_reference_served_native_assets():
 
 def test_projection_is_exact_and_mounted_console_uses_same_tokens():
     record = json.loads((presentation.ROOT / "PROJECTION.json").read_text())
-    assert record["source_revision"] == "27d12e77fc0f9f1a0e5fae8b34adf2380d51d070"
+    assert record["source_revision"] == "90b1048c920ee54c35aa85cce96f9f4e06e85839"
     assert record["files"] == {
         "szl-tokens.css": {
             "bytes": 9559,
-            "sha256": "81f7c9baeef0b435e6e3f9d0c4e0d70e40fa17df5d1f30697f623cd3ef5f8eab",
+            "sha256": "94925165c9c80831cc67d6ea405ea468ab2aff57ef8474863b7431ca8391a57a",
         },
         "szl-icon-32.svg": {
             "bytes": 2969,
