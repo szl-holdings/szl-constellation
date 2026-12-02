@@ -37,6 +37,12 @@
   #panel.open{transform:translateX(0)}
   #panel .close{position:absolute;top:16px;right:18px;color:#6b7a99;cursor:pointer;font:700 15px ui-monospace,monospace;background:none;border:none}
   #panel .close:hover{color:#e6edfb}
+#panel .back{display:block;min-height:44px;margin:18px 0 4px;padding:0 16px;border:1px solid rgba(91,141,238,.3);border-radius:9px;background:rgba(91,141,238,.1);color:#5b8dee;font:650 13px ui-monospace,monospace;cursor:pointer}
+#panel .back:hover{background:rgba(91,141,238,.18)}
+#panel .back[hidden]{display:none}
+#native-estates .show-in-field{display:block;min-height:44px;min-width:44px;margin-top:12px;padding:0 16px;border:1px solid rgba(91,141,238,.3);border-radius:9px;background:rgba(91,141,238,.08);color:#5b8dee;font:650 12.5px ui-monospace,monospace;cursor:pointer}
+#native-estates .show-in-field:hover{background:rgba(91,141,238,.14)}
+#native-estates .show-in-field:disabled{opacity:.5;cursor:not-allowed}
   #panel .tier{display:inline-block;font:700 10px ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;border-radius:6px;padding:4px 9px;margin-bottom:14px}
   #panel h2{margin:0 0 8px;font-size:24px;font-weight:800;letter-spacing:-.4px}
   #panel .files{font:650 12px ui-monospace,monospace;color:#6b7a99;margin-bottom:16px}
@@ -84,13 +90,13 @@
 <section class="native-stage" aria-label="Interactive estate visualization">
 <div id="scene" role="region" aria-label="Visual estate field; use the searchable directory below for text navigation"></div><div class="vignette" aria-hidden="true"></div>
 <div id="boot" role="status"><div class="sig">Source visualization</div><div class="big">SZL CONSTELLATION</div><div class="sub" id="bootmsg">Loading the estate field…</div></div>
-<div id="stats">Source counts pending renderer startup.</div><div id="pathbar" role="status"></div><div id="controls" aria-label="Visual field controls"></div>
+<div id="stats" role="status" aria-live="off">Source counts pending renderer startup.</div><div id="pathbar" role="status"></div><div id="controls" aria-label="Visual field controls"></div>
 <div id="fallback" role="status"><div class="box"><b>HOLOGRAM UNAVAILABLE.</b><p>The WebGL renderer or its pinned library could not be loaded. The text directory below reads the bundled manifest independently.</p><a href="#directory">Explore the estate directory</a> · <a href="/panels">Open consoles</a></div></div>
 </section>
 <div id="legend" aria-label="Visual evidence legend"><button class="legend-toggle" type="button" aria-expanded="false">Legend</button><div><b>RESPONSE RECEIVED</b>An endpoint request resolved. An opaque response does not establish its status, readiness or verification.</div><div><b>DECLARED TOPOLOGY</b>Relationships come from the bundled consolidation record. They are source declarations.</div><div><b>TRUST PATH</b>The path API computes a route over that declared graph. Its receipt does not grant action authority.</div></div>
 <section id="directory" class="native-directory" tabindex="-1" aria-labelledby="directory-title"><div class="native-section-heading"><div><h2 id="directory-title">Explore the declared estate</h2><p>A text view of the source-listed projects, available independently of WebGL. Search a name, tier or description.</p></div><label class="native-search" for="estate-search">Filter estates<input id="estate-search" type="search" placeholder="Search the bundled topology" autocomplete="off"></label></div><p id="directory-status" class="native-directory-status" role="status">Loading the bundled estate manifest…</p><div id="native-estates" class="native-estates"></div></section>
 </main>
-<div id="tip" role="tooltip"></div><section id="panel" role="region" aria-label="Selected estate details" aria-hidden="true" inert><button class="close" type="button" aria-label="Close estate details">×</button><div id="panel-body"></div></section>
+<div id="tip" role="tooltip"></div><section id="panel" role="dialog" aria-modal="false" aria-label="Selected estate details" aria-hidden="true" inert><button class="close" type="button" aria-label="Close estate details">×</button><div id="panel-body"></div><button id="panel-back" class="back" type="button" hidden>Show in field</button></section>
 <footer class="native-footer"><p>Source integrity, operational readiness and authority are separate claims. Each surface retains its evidence boundaries.</p><p><a href="https://github.com/szl-holdings/szl-constellation">Canonical source</a> · <a href="/assets/szl/PROJECTION.json">Presentation source</a> · SZL Orbit <a href="https://github.com/szl-holdings/szl-brand/blob/27d12e77fc0f9f1a0e5fae8b34adf2380d51d070/kit/LICENSE">CC BY 4.0</a></p></footer>
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
@@ -476,6 +482,7 @@ async function boot(){
     b.textContent = t ? t : 'All';
     b.className = t ? 'dim' : '';
     b.type = 'button'; b.dataset.tierFilter = t || 'all'; b.setAttribute('aria-pressed', String(!t));
+    const tierLabel = t ? ('Spotlight the ' + t + ' territory') : 'Show every territory'; b.setAttribute('aria-label', tierLabel); b.title = tierLabel;
     b.onclick = ()=>{ spotlight = t; ctrl.querySelectorAll('[data-tier-filter]').forEach(item=>item.setAttribute('aria-pressed', String(item===b))); applySpotlight(); };
     ctrl.appendChild(b);
   });
@@ -483,17 +490,19 @@ async function boot(){
   pathBtn.textContent = '⇄ Path';
   pathBtn.className = 'dim';
   pathBtn.type = 'button'; pathBtn.setAttribute('aria-pressed', 'false');
-  pathBtn.onclick = ()=>{ pathMode = !pathMode; pathBtn.className = pathMode ? 'active' : 'dim'; pathBtn.setAttribute('aria-pressed', String(pathMode)); if(!pathMode) clearPath(); render(); };
+  pathBtn.setAttribute('aria-label', 'Trace a trust path between two estates'); pathBtn.title = 'Trace a trust path between two estates';
+  pathBtn.onclick = ()=>{ pathMode = !pathMode; pathBtn.className = pathMode ? 'active' : 'dim'; pathBtn.setAttribute('aria-pressed', String(pathMode)); if(!pathMode) clearPath(); else { pathbar.style.display='block'; pathbar.textContent = 'Trust path: pick an origin estate in the field, then a destination. Press Escape to cancel a half-picked path.'; } render(); };
   ctrl.appendChild(pathBtn);
   const stormBtn = document.createElement('button');
   stormBtn.textContent = 'Animate pulse';
   stormBtn.type = 'button'; stormBtn.dataset.motionEffect = ''; stormBtn.disabled = motionPaused();
+  stormBtn.setAttribute('aria-label', 'Animate the illustrated pulse threads (visual only, never runtime status)'); stormBtn.title = stormBtn.getAttribute('aria-label');
   stormBtn.onclick = ()=>{ storm = 1; };
   ctrl.appendChild(stormBtn);
   const fitBtn = document.createElement('button');
   fitBtn.textContent = 'Fit view';
   fitBtn.type = 'button';
-  fitBtn.title = 'Fit the whole constellation to the screen';
+  fitBtn.title = 'Fit the whole constellation to the screen'; fitBtn.setAttribute('aria-label', fitBtn.title);
   fitBtn.setAttribute('aria-label', 'Fit constellation to screen');
   fitBtn.onclick = () => { userInteracted = false; fitView(true); };
   ctrl.appendChild(fitBtn);
@@ -560,6 +569,65 @@ async function boot(){
   addEventListener('pointerdown', ev=>{ if(ev.pointerType !== 'mouse') tip.style.display = 'none'; });
   addEventListener('pointercancel', ()=>{ tip.style.display = 'none'; });
   document.documentElement.addEventListener('pointerleave', ()=>{ tip.style.display = 'none'; });
+  let panelOpener = null;
+  function openPanel(){
+    if(!panel.classList.contains('open')) panelOpener = (document.activeElement instanceof HTMLElement) ? document.activeElement : null;
+    panel.classList.add('open');
+    panel.removeAttribute('inert');
+    panel.setAttribute('aria-hidden', 'false');
+    const back = panel.querySelector('#panel-back');
+    if(back && selected) back.hidden = false;
+    panel.querySelector('.close').focus();
+  }
+  function closePanel(){
+    panel.classList.remove('open');
+    panel.setAttribute('inert', '');
+    panel.setAttribute('aria-hidden', 'true');
+    const back = panel.querySelector('#panel-back');
+    if(back) back.hidden = true;
+    if(panelOpener && document.contains(panelOpener)) panelOpener.focus();
+    panelOpener = null;
+  }
+  function openEstatePanel(u, orb){
+    const stateColor = u.state==='RESPONSE RECEIVED' ? '#8fd9d5' : '#aab7c9';
+    const e = u.estate;
+    const hub = HUBS[e.hub];
+    const vOf = VERTICALS.find(v=> v.repos.some(r=>r.endsWith('/'+e.name)) || v.spaces.some(s=>s.endsWith('/'+e.name)) || e.name===v.id || e.name.startsWith(v.id+'-'));
+    flyTo(orb.position, 8);
+    panelBody.innerHTML = `
+      <span class="tier" style="border:1px solid ${hex(TIER_COLORS[e.tier]??0x5b8dee)}55;color:${hex(TIER_COLORS[e.tier]??0x5b8dee)};background:${hex(TIER_COLORS[e.tier]??0x5b8dee)}18">${e.tier}</span>
+      <h2>${e.name}</h2>
+      <div class="files">${e.release?`${e.files} files at release source ${e.release.source_revision.slice(0,12)}`:`${e.files} files · unarchived${vOf?` · wired to <b style="color:#64d97a">${vOf.name}</b>`:''}`}</div>
+      <div class="desc">${e.desc}</div>
+      <div class="state" style="border:1px solid ${stateColor}55;color:${stateColor};background:${stateColor}12">${u.state}${u.state==='RESPONSE RECEIVED'?' — opaque response; HTTP status and readiness unknown':''}</div>
+      <div class="hubline">${e.hub_relation==='CURATED_PORTFOLIO_GROUPING'?'Catalogued with':'Wired into'} <b>${hub.label}</b> — ${hub.desc}</div>
+      ${e.release?`<div class="hubline">Published prerelease <b>${e.release.tag}</b> · source ${e.release.source_revision.slice(0,12)} · ZIP assets, not a running service</div>`:''}
+      <div class="links">
+        ${e.repo?`<a href="https://github.com/${e.repo}" target="_blank" rel="noopener">⌥ source · github.com/${e.repo}</a>`:''}
+        ${(e.live||[]).map(u=>`<a href="${u}" target="_blank" rel="noopener">↗ live · ${u.replace('https://','')}</a>`).join('')}
+        ${e.release?`<a href="${e.release.url}" target="_blank" rel="noopener">↓ published ZIPs · ${e.release.tag}</a><a href="https://github.com/${e.repo}/tree/${e.release.source_revision}" target="_blank" rel="noopener">⌁ immutable release source</a>`:''}
+        ${e.candidate?`<a href="${e.candidate.url}" target="_blank" rel="noopener">◇ source candidate · PR #${e.candidate.number} (outside release)</a>`:''}
+        <a href="${hub.url}" target="_blank" rel="noopener">◈ hub · ${hub.label.toLowerCase()}</a>
+      </div>`;
+    vertThreads.forEach(t=>{ t.line.material.opacity = (t.estate===e.name) ? .65 : (spotlight?.3:0); });
+
+  }
+  addEventListener('keydown', ev=>{
+    if(ev.key !== 'Escape') return;
+    if(panel.classList.contains('open')){ closePanel(); clearSelection(); flyHome(); return; }
+    if(pathMode && pathFrom){ clearPath(); pathbar.style.display='block'; pathbar.textContent = 'Path selection cancelled'; return; }
+  });
+  window.__constellationSelect = name => {
+    const orb = orbs.find(o => o.userData.estate && o.userData.estate.name === name);
+    if(!orb) return false;
+    openEstatePanel(orb.userData, orb);
+    openPanel();
+    selectTarget(orb, orb.userData.estate.name.toUpperCase(), hex(TIER_COLORS[orb.userData.estate.tier] ?? 0x5b8dee));
+    tip.style.display = 'none';
+    threads.forEach(t=>{ t.line.material.opacity = (t.estate===orb.userData.estate.name) ? .55 : (spotlight?.05:.18); });
+    document.dispatchEvent(new CustomEvent('szl:field-ready'));
+    return true;
+  };
   addEventListener('click', ev=>{
     if(!pointerOnStage(ev)) return;
     ray.setFromCamera(mouse, camera);
@@ -578,31 +646,10 @@ async function boot(){
       computePath(a, name);
       return;
     }
-    if(!hit){ panel.classList.remove('open'); clearSelection(); flyHome(); vertThreads.forEach(t=>t.line.material.opacity = spotlight?.3:0); return; }
+    if(!hit){ closePanel(); clearSelection(); flyHome(); vertThreads.forEach(t=>t.line.material.opacity = spotlight?.3:0); return; }
     const u = hit.object.userData;
     const stateColor = u.state==='RESPONSE RECEIVED' ? '#8fd9d5' : '#aab7c9';
-    if(u.estate){
-      const e = u.estate;
-      const hub = HUBS[e.hub];
-      const vOf = VERTICALS.find(v=> v.repos.some(r=>r.endsWith('/'+e.name)) || v.spaces.some(s=>s.endsWith('/'+e.name)) || e.name===v.id || e.name.startsWith(v.id+'-'));
-      flyTo(hit.object.position, 8);
-      panelBody.innerHTML = `
-        <span class="tier" style="border:1px solid ${hex(TIER_COLORS[e.tier]??0x5b8dee)}55;color:${hex(TIER_COLORS[e.tier]??0x5b8dee)};background:${hex(TIER_COLORS[e.tier]??0x5b8dee)}18">${e.tier}</span>
-        <h2>${e.name}</h2>
-        <div class="files">${e.release?`${e.files} files at release source ${e.release.source_revision.slice(0,12)}`:`${e.files} files · unarchived${vOf?` · wired to <b style="color:#64d97a">${vOf.name}</b>`:''}`}</div>
-        <div class="desc">${e.desc}</div>
-        <div class="state" style="border:1px solid ${stateColor}55;color:${stateColor};background:${stateColor}12">${u.state}${u.state==='RESPONSE RECEIVED'?' — opaque response; HTTP status and readiness unknown':''}</div>
-        <div class="hubline">${e.hub_relation==='CURATED_PORTFOLIO_GROUPING'?'Catalogued with':'Wired into'} <b>${hub.label}</b> — ${hub.desc}</div>
-        ${e.release?`<div class="hubline">Published prerelease <b>${e.release.tag}</b> · source ${e.release.source_revision.slice(0,12)} · ZIP assets, not a running service</div>`:''}
-        <div class="links">
-          ${e.repo?`<a href="https://github.com/${e.repo}" target="_blank" rel="noopener">⌥ source · github.com/${e.repo}</a>`:''}
-          ${(e.live||[]).map(u=>`<a href="${u}" target="_blank" rel="noopener">↗ live · ${u.replace('https://','')}</a>`).join('')}
-          ${e.release?`<a href="${e.release.url}" target="_blank" rel="noopener">↓ published ZIPs · ${e.release.tag}</a><a href="https://github.com/${e.repo}/tree/${e.release.source_revision}" target="_blank" rel="noopener">⌁ immutable release source</a>`:''}
-          ${e.candidate?`<a href="${e.candidate.url}" target="_blank" rel="noopener">◇ source candidate · PR #${e.candidate.number} (outside release)</a>`:''}
-          <a href="${hub.url}" target="_blank" rel="noopener">◈ hub · ${hub.label.toLowerCase()}</a>
-        </div>`;
-      vertThreads.forEach(t=>{ t.line.material.opacity = (t.estate===e.name) ? .65 : (spotlight?.3:0); });
-    } else {
+    if(u.estate){ openEstatePanel(u, hit.object); } else {
       const s = u.satellite;
       flyTo(hit.object.position, 10);
       panelBody.innerHTML = `
@@ -613,12 +660,13 @@ async function boot(){
         <div class="state" style="border:1px solid ${stateColor}55;color:${stateColor};background:${stateColor}12">${u.state}${u.state==='RESPONSE RECEIVED'?' — opaque response; HTTP status and readiness unknown':''}</div>
         <div class="links"><a href="${s.url}" target="_blank" rel="noopener">↗ open · ${s.url.replace('https://','')}</a></div>`;
     }
-    panel.classList.add('open');
+    openPanel();
     selectTarget(hit.object, (u.estate ? u.estate.name : u.satellite.name).toUpperCase(), u.estate ? hex(TIER_COLORS[u.estate.tier] ?? 0x5b8dee) : '#9ffce3');
     tip.style.display = 'none';
     threads.forEach(t=>{ t.line.material.opacity = (t.estate===(u.estate&&u.estate.name)) ? .55 : (spotlight?.05:.18); });
   });
-  panel.querySelector('.close').onclick = ()=>{ panel.classList.remove('open'); clearSelection(); flyHome(); };
+  panel.querySelector('.close').onclick = ()=>{ closePanel(); clearSelection(); flyHome(); };
+  panel.querySelector('#panel-back').onclick = ()=>{ closePanel(); document.getElementById('scene').scrollIntoView({block:'nearest'}); };
 
   let storm = 0;
   setInterval(()=>{ if(!motionPaused()) storm = 1; }, 45000);
@@ -730,6 +778,41 @@ async function boot(){
   fitView(!motionPaused()); render(); syncMotion();
 }
 boot().catch(()=>showFallback('HOLOGRAM UNAVAILABLE.', 'The renderer could not complete startup. No live map is claimed.'));
+</script>
+<script>
+(function(){
+  const list = document.getElementById('native-estates');
+  if(!list) return;
+  function refresh(){
+    list.querySelectorAll('article.native-estate').forEach(card=>{
+      if(card.querySelector('button.show-in-field')) return;
+      const h3 = card.querySelector('h3');
+      if(!h3) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'show-in-field';
+      btn.textContent = 'Show in field';
+      btn.setAttribute('aria-label', 'Show ' + h3.textContent + ' in the visual field');
+      btn.disabled = true;
+      btn.title = 'Hologram unavailable - the visual field is not running';
+      btn.addEventListener('click', ()=>{
+        const name = h3.textContent;
+        if(typeof window.__constellationSelect === 'function' && window.__constellationSelect(name)){
+          document.getElementById('scene').scrollIntoView({block:'nearest'});
+        }
+      });
+      card.append(btn);
+    });
+    const ready = typeof window.__constellationSelect === 'function';
+    list.querySelectorAll('button.show-in-field').forEach(btn=>{
+      btn.disabled = !ready;
+      btn.title = ready ? 'Open this estate in the visual field' : 'Hologram unavailable - the visual field is not running';
+    });
+  }
+  refresh();
+  new MutationObserver(refresh).observe(list, {childList:true, subtree:true});
+  document.addEventListener('szl:field-ready', refresh);
+})();
 </script>
 </body>
 </html>
