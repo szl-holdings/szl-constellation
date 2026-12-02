@@ -776,6 +776,7 @@ async function boot(){
   document.getElementById('bootmsg').textContent = `${ESTATES.length} estates · ${LATTICE.length} satellites · ${tiers.length} territories · living orbits`;
   document.getElementById('boot').remove();
   fitView(!motionPaused()); render(); syncMotion();
+  document.dispatchEvent(new CustomEvent('szl:field-ready'));
 }
 boot().catch(()=>showFallback('HOLOGRAM UNAVAILABLE.', 'The renderer could not complete startup. No live map is claimed.'));
 </script>
