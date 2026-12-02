@@ -188,6 +188,14 @@ async function boot(){
     s.scale.set(26, 3.25, 1);
     return s;
   }
+  function ringTexture(color){
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d');
+    g.strokeStyle = color; g.lineWidth = 5;
+    g.shadowColor = color; g.shadowBlur = 16;
+    g.beginPath(); g.arc(64, 64, 56, 0, Math.PI*2); g.stroke();
+    return new THREE.CanvasTexture(c);
+  }
   const starTex = glowTexture('rgba(160,190,255,1)', false);
   const goldTex = glowTexture('#ffd97a', true);
   {
@@ -494,6 +502,42 @@ async function boot(){
   const ray = new THREE.Raycaster(); const mouse = new THREE.Vector2();
   const tip = document.getElementById('tip');
   const panel = document.getElementById('panel'); const panelBody = document.getElementById('panel-body');
+  // ---- selection ring + reused label sprite (visual emphasis only; state honesty unchanged) ----
+  const selectRing = new THREE.Sprite(new THREE.SpriteMaterial({map:ringTexture('rgba(230,240,255,1)'), transparent:true, opacity:.9, depthWrite:false, depthTest:false, blending:THREE.AdditiveBlending}));
+  selectRing.visible = false; scene.add(selectRing);
+  const selCanvas = document.createElement('canvas'); selCanvas.width = 1024; selCanvas.height = 128;
+  const selTex = new THREE.CanvasTexture(selCanvas); selTex.minFilter = THREE.LinearFilter;
+  const selectLabel = new THREE.Sprite(new THREE.SpriteMaterial({map:selTex, transparent:true, depthWrite:false, depthTest:false}));
+  selectLabel.scale.set(26, 3.25, 1); selectLabel.visible = false; scene.add(selectLabel);
+  let selected = null, selBase = 1;
+  const selOff = new THREE.Vector3();
+  const haloRest = u => u.estate ? (u.state==='RESPONSE RECEIVED' ? .85 : .3) : .5;
+  function drawSelLabel(text, color){
+    const g = selCanvas.getContext('2d');
+    g.clearRect(0, 0, 1024, 128);
+    g.font = '700 44px ui-monospace, monospace';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.shadowColor = color; g.shadowBlur = 30; g.fillStyle = color;
+    g.fillText(text, 512, 64);
+    selTex.needsUpdate = true;
+  }
+  function clearSelection(){
+    if(selected && selected.userData.halo) selected.userData.halo.material.opacity = haloRest(selected.userData);
+    selected = null; selectRing.visible = false; selectLabel.visible = false;
+  }
+  function selectTarget(obj, label, colorCss){
+    selected = obj;
+    obj.geometry.computeBoundingSphere();
+    const r = obj.geometry.boundingSphere ? obj.geometry.boundingSphere.radius : 1;
+    selBase = r * 2.2;
+    selectRing.scale.setScalar(selBase);
+    selectRing.position.copy(obj.position);
+    selectRing.visible = true;
+    selOff.set(0, selBase * .62 + 2.2, 0);
+    drawSelLabel(label, colorCss);
+    selectLabel.position.copy(obj.position).add(selOff);
+    selectLabel.visible = true;
+  }
   function pointerOnStage(ev){
     const bounds = stage.getBoundingClientRect();
     if(ev.clientX < bounds.left || ev.clientX > bounds.right || ev.clientY < bounds.top || ev.clientY > bounds.bottom || ev.target.closest('#panel,#controls,.native-header,.native-directory,a,button,input,summary')) return false;
@@ -513,6 +557,9 @@ async function boot(){
       document.body.style.cursor='pointer';
     } else { tip.style.display='none'; document.body.style.cursor='default'; }
   });
+  addEventListener('pointerdown', ev=>{ if(ev.pointerType !== 'mouse') tip.style.display = 'none'; });
+  addEventListener('pointercancel', ()=>{ tip.style.display = 'none'; });
+  document.documentElement.addEventListener('pointerleave', ()=>{ tip.style.display = 'none'; });
   addEventListener('click', ev=>{
     if(!pointerOnStage(ev)) return;
     ray.setFromCamera(mouse, camera);
@@ -531,7 +578,7 @@ async function boot(){
       computePath(a, name);
       return;
     }
-    if(!hit){ panel.classList.remove('open'); flyHome(); vertThreads.forEach(t=>t.line.material.opacity = spotlight?.3:0); return; }
+    if(!hit){ panel.classList.remove('open'); clearSelection(); flyHome(); vertThreads.forEach(t=>t.line.material.opacity = spotlight?.3:0); return; }
     const u = hit.object.userData;
     const stateColor = u.state==='RESPONSE RECEIVED' ? '#8fd9d5' : '#aab7c9';
     if(u.estate){
@@ -567,9 +614,11 @@ async function boot(){
         <div class="links"><a href="${s.url}" target="_blank" rel="noopener">↗ open · ${s.url.replace('https://','')}</a></div>`;
     }
     panel.classList.add('open');
+    selectTarget(hit.object, (u.estate ? u.estate.name : u.satellite.name).toUpperCase(), u.estate ? hex(TIER_COLORS[u.estate.tier] ?? 0x5b8dee) : '#9ffce3');
+    tip.style.display = 'none';
     threads.forEach(t=>{ t.line.material.opacity = (t.estate===(u.estate&&u.estate.name)) ? .55 : (spotlight?.05:.18); });
   });
-  panel.querySelector('.close').onclick = ()=>{ panel.classList.remove('open'); flyHome(); };
+  panel.querySelector('.close').onclick = ()=>{ panel.classList.remove('open'); clearSelection(); flyHome(); };
 
   let storm = 0;
   setInterval(()=>{ if(!motionPaused()) storm = 1; }, 45000);
@@ -586,6 +635,13 @@ async function boot(){
       u.ang += u.speed * .016;
       o.position.set(Math.cos(u.ang)*u.rad*u.R, u.y0 + Math.sin(t*.5+u.bob)*.7, Math.sin(u.ang)*u.rad*u.R);
     });
+    if(selected){
+      selectRing.position.copy(selected.position);
+      selectLabel.position.copy(selected.position).add(selOff);
+      const wave = .5 - .5*Math.cos((t % 1.6) / 1.6 * Math.PI * 2);
+      selectRing.scale.setScalar(selBase * (1 + .15 * wave));
+      if(selected.userData.halo) selected.userData.halo.material.opacity = Math.min(1, haloRest(selected.userData) + .25 * wave);
+    }
     threads.forEach(td=>{
       const o = orbs.find(x=>x.userData.estate.name===td.estate);
       if(!o) return;
