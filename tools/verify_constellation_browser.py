@@ -209,7 +209,7 @@ async def qualify(args):
                     launch["executable_path"] = args.browser
                 browser = await playwright.chromium.launch(**launch)
 
-                async def open_page(path, width=1280, height=1000, theme="dark", mode="normal", **extra):
+                async def open_page(path, width=1280, theme="dark", mode="normal", height=1000, **extra):
                     context = await browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce", **extra)
                     await context.add_init_script("localStorage.setItem('szl-constellation-appearance', " + json.dumps(theme) + ")")
                     page = await context.new_page()
@@ -306,7 +306,7 @@ async def qualify(args):
                     check(name + " forced colors: no script errors or operational writes", not errors and not writes)
                     await context.close()
 
-                context, page, errors, writes, _ = await open_page("/", 740, 360, "dark")
+                context, page, errors, writes, _ = await open_page("/", 740, height=360)
                 inspect_result("map 740x360 landscape", await page.evaluate(INSPECT_JS, {"forced": False}))
                 geo = await page.evaluate(MAP_GEO_JS)
                 check("map 740x360 landscape: docked panel fits inside the viewport",
