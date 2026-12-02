@@ -13,6 +13,7 @@ import asyncio
 import hashlib
 from http.client import HTTPConnection
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -83,6 +84,25 @@ INSPECT_JS = r"""({ forced }) => {
   }"""
 
 
+MAP_GEO_JS = r'''() => {
+  const vw = innerWidth, vh = innerHeight;
+  const panel = document.getElementById('panel');
+  panel.classList.add('open');
+  const pr = panel.getBoundingClientRect();
+  const panelInside = pr.left >= -0.5 && pr.right <= vw + 1 && pr.width > 0;
+  const cr = document.getElementById('controls').getBoundingClientRect();
+  const controlsInside = cr.left >= -0.5 && cr.right <= vw + 1 && cr.bottom <= vh + 1;
+  const lr = document.getElementById('legend').getBoundingClientRect();
+  const legendOverlap = !(cr.right < lr.left || lr.right < cr.left || cr.bottom < lr.top || lr.bottom < cr.top);
+  const stats = document.getElementById('stats');
+  const sr = stats.getBoundingClientRect();
+  const statsVisible = sr.width > 0 && sr.height > 0 && stats.textContent.trim().length > 0;
+  return {vw, vh, panel: {left: pr.left, right: pr.right, width: pr.width}, panelInside,
+          controls: {left: cr.left, right: cr.right, bottom: cr.bottom}, controlsInside,
+          legend: {left: lr.left, right: lr.right, bottom: lr.bottom}, legendOverlap, statsVisible};
+}'''
+
+
 def serve(port: int):
     """The real ASGI app; all external transport and operational reads denied."""
     def network_boundary(event, arguments):
@@ -125,7 +145,7 @@ async def qualify(args):
     output = args.out.resolve()
     output.mkdir(parents=True, exist_ok=True)
     origin = "http://127.0.0.1:" + str(args.port)
-    checks, observations, intercepted = [], [], []
+    checks, observations, intercepted, skipped = [], [], [], []
     source = {
         "commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
         "tree": subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], cwd=ROOT, text=True).strip(),
@@ -189,8 +209,8 @@ async def qualify(args):
                     launch["executable_path"] = args.browser
                 browser = await playwright.chromium.launch(**launch)
 
-                async def open_page(path, width=1280, theme="dark", mode="normal", **extra):
-                    context = await browser.new_context(viewport={"width": width, "height": 1000}, reduced_motion="reduce", **extra)
+                async def open_page(path, width=1280, height=1000, theme="dark", mode="normal", **extra):
+                    context = await browser.new_context(viewport={"width": width, "height": height}, reduced_motion="reduce", **extra)
                     await context.add_init_script("localStorage.setItem('szl-constellation-appearance', " + json.dumps(theme) + ")")
                     page = await context.new_page()
                     errors, writes = [], []
@@ -230,7 +250,7 @@ async def qualify(args):
                     await page.wait_for_timeout(150)
                     return context, page, errors, writes, state
 
-                widths = [320, 1280] if args.quick else [320, 375, 768, 1280, 1920]
+                widths = [320, 1280] if args.quick else [320, 375, 430, 768, 1280, 1920]
                 pages = [("/", "map"), ("/c2", "c2"), ("/holo/demo.html", "fabric"), ("/panels/", "panels")]
                 if args.surface != "all":
                     pages = [item for item in pages if item[1] == args.surface]
@@ -241,6 +261,20 @@ async def qualify(args):
                             label = f"{name} {width}px {theme}"
                             inspect_result(label, await page.evaluate(INSPECT_JS, {"forced": False}))
                             check(label + ": no script errors or operational writes", not errors and not writes, {"errors": errors, "writes": writes})
+                            if path == "/" and width in {320, 375, 430, 1280}:
+                                geo = await page.evaluate(MAP_GEO_JS)
+                                check(label + ": open panel fits inside the viewport", geo["panelInside"], geo)
+                                check(label + ": controls inside viewport, no legend overlap, stats visible",
+                                      geo["controlsInside"] and not geo["legendOverlap"] and geo["statsVisible"], geo)
+                                fit = await page.evaluate("window.__constellationFit || null")
+                                if fit is None:
+                                    skipped.append(label + ": fit frustum (no WebGL or field not built)")
+                                else:
+                                    v_fov = math.radians(fit["fovDeg"])
+                                    h_fov = 2 * math.atan(math.tan(v_fov / 2) * fit["aspect"])
+                                    limit = math.sin(min(v_fov, h_fov) / 2) / 1.149
+                                    check(label + ": auto-fit keeps the whole field in the frustum",
+                                          fit["sphereRadius"] / fit["cameraDistance"] <= limit + 1e-9, fit)
                             check(label + ": reduced-motion state", await page.evaluate("document.documentElement.dataset.motion === 'paused' && document.getAnimations().every(a => a.playState !== 'running')"))
                             if width in {320, 1280}:
                                 await page.screenshot(path=str(output / f"{name}-{width}-{theme}.png"), full_page=True)
@@ -271,6 +305,17 @@ async def qualify(args):
                     inspect_result(name + " forced colors", await page.evaluate(INSPECT_JS, {"forced": True}))
                     check(name + " forced colors: no script errors or operational writes", not errors and not writes)
                     await context.close()
+
+                context, page, errors, writes, _ = await open_page("/", 740, 360, "dark")
+                inspect_result("map 740x360 landscape", await page.evaluate(INSPECT_JS, {"forced": False}))
+                geo = await page.evaluate(MAP_GEO_JS)
+                check("map 740x360 landscape: docked panel fits inside the viewport",
+                      geo["panelInside"] and geo["panel"]["width"] <= 0.93 * 740, geo)
+                check("map 740x360 landscape: controls inside viewport, no legend overlap, stats visible",
+                      geo["controlsInside"] and not geo["legendOverlap"] and geo["statsVisible"], geo)
+                await page.screenshot(path=str(output / "map-740x360-landscape.png"), full_page=True)
+                check("map landscape: no script errors or operational writes", not errors and not writes, {"errors": errors, "writes": writes})
+                await context.close()
 
                 context, page, errors, writes, state = await open_page("/c2", 320, mode="scenario")
                 check("C2 mobile rail remains visible", await page.locator("#rail").is_visible())
@@ -309,9 +354,11 @@ async def qualify(args):
             except subprocess.TimeoutExpired:
                 server.kill()
                 server.wait(timeout=5)
-            result = {"source": source, "checks": checks, "observations": observations, "external_requests_intercepted_locally": intercepted}
+            result = {"source": source, "checks": checks, "observations": observations, "external_requests_intercepted_locally": intercepted, "fit_checks_skipped": skipped}
             (output / "results.json").write_text(json.dumps(result, indent=2) + "\n")
     failures = [item for item in checks if not item["pass"]]
+    if skipped:
+        print("FIT ASSERTIONS SKIPPED (recorded, not passed): " + json.dumps(skipped))
     print(json.dumps({"passed": len(checks) - len(failures), "checks": len(checks), "failed": [item["name"] for item in failures]}))
     if failures:
         raise SystemExit(1)

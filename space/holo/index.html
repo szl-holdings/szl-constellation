@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SZL Constellation</title>
 <style>
   html,body{margin:0;height:100%;background:#020409;overflow:hidden;font-family:ui-sans-serif,system-ui,'Segoe UI',sans-serif;color:#e6edfb}
+  :root{--sat:env(safe-area-inset-top,0px);--sar:env(safe-area-inset-right,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px)}
   #scene{position:fixed;inset:0}
   .vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 50% 42%,transparent 50%,rgba(1,2,6,.9) 100%)}
   #boot{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#020409;z-index:40;transition:opacity 1.1s ease}
@@ -13,26 +14,21 @@
   #boot .big{font-size:clamp(30px,6vw,58px);font-weight:850;margin-top:16px;letter-spacing:-1px;background:linear-gradient(100deg,#3af4c8,#5b8dee 45%,#8a6bff);-webkit-background-clip:text;background-clip:text;color:transparent}
   #boot .sub{color:#6b7a99;font-size:13px;margin-top:12px;font-family:ui-monospace,monospace}
   @keyframes pulse{0%,100%{opacity:.4}50%{opacity:1}}
-  #hud-top{position:fixed;top:18px;left:20px;z-index:20;pointer-events:none}
-  #hud-top .k{font:700 11px ui-monospace,monospace;letter-spacing:.4em;color:#6b7a99;text-transform:uppercase}
-  #hud-top .t{font-size:clamp(20px,3vw,28px);font-weight:800;margin-top:5px;letter-spacing:-.4px}
-  #hud-top .t span{background:linear-gradient(100deg,#3af4c8,#8a6bff);-webkit-background-clip:text;background-clip:text;color:transparent}
-  #nav{position:fixed;top:18px;right:20px;z-index:26;display:flex;gap:10px}
-  #nav a{font:700 11px ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:#9fb0cf;text-decoration:none;border:1px solid rgba(140,170,220,.3);border-radius:10px;padding:9px 14px;background:rgba(255,255,255,.03);transition:all .2s}
-  #nav a:hover{color:#3af4c8;border-color:rgba(58,244,200,.5);box-shadow:0 0 22px rgba(58,244,200,.18)}
-  #stats{position:fixed;top:64px;right:20px;z-index:20;text-align:right;font:600 11.5px ui-monospace,monospace;color:#9fb0cf;line-height:1.9;pointer-events:none}
+  #stats{position:fixed;top:calc(64px + var(--sat));right:calc(20px + var(--sar));z-index:20;text-align:right;font:600 11.5px ui-monospace,monospace;color:#9fb0cf;line-height:1.9;pointer-events:none}
   #stats b{color:#e6edfb}
-  #legend{position:fixed;bottom:16px;left:20px;z-index:20;font:600 11.5px ui-monospace,monospace;color:#9fb0cf;pointer-events:none;line-height:2}
+  #legend{position:fixed;bottom:calc(16px + var(--sab));left:calc(20px + var(--sal));z-index:20;font:600 11.5px ui-monospace,monospace;color:#9fb0cf;pointer-events:none;line-height:2;max-width:min(44vw,360px)}
   .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px;vertical-align:0}
-  #controls{position:fixed;bottom:16px;right:20px;z-index:25;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:50vw}
+  .legend-toggle{display:none;pointer-events:auto;align-items:center;gap:8px;min-width:44px;min-height:44px;background:rgba(255,255,255,.03);border:1px solid rgba(140,170,220,.3);border-radius:10px;color:#9fb0cf;font:700 11px ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;padding:10px 14px;cursor:pointer;transition:all .2s;backdrop-filter:blur(6px)}
+  .legend-toggle:hover{color:#3af4c8;border-color:rgba(58,244,200,.5);box-shadow:0 0 22px rgba(58,244,200,.18)}
+  #controls{position:fixed;bottom:calc(16px + var(--sab));right:calc(20px + var(--sar));z-index:25;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;max-width:50vw}
   #controls button{background:rgba(58,244,200,.08);border:1px solid rgba(58,244,200,.4);color:#3af4c8;font:700 11px ui-monospace,monospace;letter-spacing:.12em;padding:10px 14px;border-radius:10px;cursor:pointer;text-transform:uppercase;transition:all .2s;backdrop-filter:blur(6px)}
   #controls button:hover{background:rgba(58,244,200,.18);box-shadow:0 0 24px rgba(58,244,200,.25)}
   #controls button.dim{border-color:rgba(140,170,220,.3);color:#9fb0cf;background:rgba(255,255,255,.03)}
   #controls button.active{background:rgba(212,164,68,.16);border-color:#d4a444;color:#d4a444}
-  #pathbar{position:fixed;top:110px;left:20px;z-index:24;font:600 11.5px ui-monospace,monospace;color:#d4a444;display:none;max-width:44vw;line-height:1.8;text-shadow:0 0 12px rgba(212,164,68,.4)}
-  #tip{position:fixed;z-index:30;pointer-events:none;background:rgba(7,11,18,.94);border:1px solid rgba(140,170,220,.3);border-radius:9px;padding:7px 11px;font:600 12px ui-monospace,monospace;color:#e6edfb;display:none;transform:translate(14px,-26px)}
-  #panel{position:fixed;top:0;right:-400px;width:360px;height:100%;z-index:35;background:rgba(4,7,13,.96);border-left:1px solid rgba(140,170,220,.2);padding:28px 26px;transition:right .35s cubic-bezier(.2,.8,.2,1);overflow-y:auto;box-sizing:border-box;backdrop-filter:blur(12px)}
-  #panel.open{right:0}
+  #pathbar{position:fixed;top:calc(110px + var(--sat));left:calc(20px + var(--sal));z-index:24;font:600 11.5px ui-monospace,monospace;color:#d4a444;display:none;max-width:min(44vw,calc(100vw - 24px - var(--sal) - var(--sar)));line-height:1.8;overflow-wrap:anywhere;text-shadow:0 0 12px rgba(212,164,68,.4)}
+  #tip{position:fixed;z-index:30;pointer-events:none;max-width:min(320px,calc(100vw - 24px));background:rgba(7,11,18,.94);border:1px solid rgba(140,170,220,.3);border-radius:9px;padding:7px 11px;font:600 12px ui-monospace,monospace;color:#e6edfb;display:none;transform:translate(14px,-26px)}
+  #panel{position:fixed;top:0;right:0;width:min(360px,100vw);height:100%;z-index:35;background:rgba(4,7,13,.96);border-left:1px solid rgba(140,170,220,.2);padding:28px 26px;transform:translateX(calc(100% + 16px));transition:transform .35s cubic-bezier(.2,.8,.2,1);overflow-y:auto;box-sizing:border-box;backdrop-filter:blur(12px)}
+  #panel.open{transform:translateX(0)}
   #panel .close{position:absolute;top:16px;right:18px;color:#6b7a99;cursor:pointer;font:700 15px ui-monospace,monospace;background:none;border:none}
   #panel .close:hover{color:#e6edfb}
   #panel .tier{display:inline-block;font:700 10px ui-monospace,monospace;letter-spacing:.1em;text-transform:uppercase;border-radius:6px;padding:4px 9px;margin-bottom:14px}
@@ -46,7 +42,24 @@
   #panel .hubline b{color:#d4a444}
   #fallback{position:fixed;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:30px;z-index:50;background:#020409}
   #fallback .box{max-width:540px;border:1px solid rgba(212,164,68,.4);border-radius:14px;padding:28px;color:#d4a444;font-size:14px;line-height:1.75;background:rgba(212,164,68,.06)}
-  @media (max-width:720px){ #legend{display:none} #controls{max-width:88vw} #stats{display:none} #pathbar{max-width:80vw} }
+  @media (max-width:720px){
+    #stats{top:calc(8px + var(--sat));right:calc(8px + var(--sar));max-width:60vw;font-size:11px;line-height:1.5;max-height:1.7em;overflow:hidden;pointer-events:auto;cursor:pointer}
+    #stats.expanded{max-height:40vh;overflow:auto}
+    #legend{bottom:calc(8px + var(--sab));left:calc(8px + var(--sal));max-width:min(78vw,360px)}
+    #legend .legend-toggle{display:inline-flex}
+    #legend > div{display:none}
+    #legend.open > div{display:block}
+    #controls{right:calc(12px + var(--sar));bottom:calc(64px + var(--sab));max-width:min(88vw,420px)}
+    #pathbar{top:calc(96px + var(--sat));max-width:min(80vw,calc(100vw - 24px - var(--sal) - var(--sar)))}
+  }
+  @media (max-width:480px){
+    #panel{width:100vw;height:100dvh;padding:20px calc(20px + var(--sar)) calc(20px + var(--sab)) calc(20px + var(--sal));border-left:none}
+  }
+  @media (max-height:480px) and (orientation:landscape){
+    #controls{flex-wrap:nowrap}
+    #stats{max-height:1.7em;overflow:hidden}
+    #panel{width:min(420px,92vw);height:100dvh}
+  }
 </style>
 <link rel="icon" href="/assets/szl/szl-icon-32.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/szl/szl-tokens.css">
@@ -64,7 +77,7 @@
 <div id="stats">Source counts pending renderer startup.</div><div id="pathbar" role="status"></div><div id="controls" aria-label="Visual field controls"></div>
 <div id="fallback" role="status"><div class="box"><b>HOLOGRAM UNAVAILABLE.</b><p>The WebGL renderer or its pinned library could not be loaded. The text directory below reads the bundled manifest independently.</p><a href="#directory">Explore the estate directory</a> · <a href="/panels">Open consoles</a></div></div>
 </section>
-<div id="legend" aria-label="Visual evidence legend"><div><b>RESPONSE RECEIVED</b>An endpoint request resolved. An opaque response does not establish its status, readiness or verification.</div><div><b>DECLARED TOPOLOGY</b>Relationships come from the bundled consolidation record. They are source declarations.</div><div><b>TRUST PATH</b>The path API computes a route over that declared graph. Its receipt does not grant action authority.</div></div>
+<div id="legend" aria-label="Visual evidence legend"><button class="legend-toggle" type="button" aria-expanded="false">Legend</button><div><b>RESPONSE RECEIVED</b>An endpoint request resolved. An opaque response does not establish its status, readiness or verification.</div><div><b>DECLARED TOPOLOGY</b>Relationships come from the bundled consolidation record. They are source declarations.</div><div><b>TRUST PATH</b>The path API computes a route over that declared graph. Its receipt does not grant action authority.</div></div>
 <section id="directory" class="native-directory" tabindex="-1" aria-labelledby="directory-title"><div class="native-section-heading"><div><h2 id="directory-title">Explore the declared estate</h2><p>A text view of the source-listed projects, available independently of WebGL. Search a name, tier or description.</p></div><label class="native-search" for="estate-search">Filter estates<input id="estate-search" type="search" placeholder="Search the bundled topology" autocomplete="off"></label></div><p id="directory-status" class="native-directory-status" role="status">Loading the bundled estate manifest…</p><div id="native-estates" class="native-estates"></div></section>
 </main>
 <div id="tip" role="tooltip"></div><section id="panel" role="region" aria-label="Selected estate details" aria-hidden="true" inert><button class="close" type="button" aria-label="Close estate details">×</button><div id="panel-body"></div></section>
@@ -119,21 +132,28 @@ async function boot(){
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0x020409, 0.0085);
   const stage = document.getElementById('scene');
+  const MOBILE = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 500;
   const motionPaused = () => document.documentElement.dataset.motion === 'paused' || document.hidden;
   const camera = new THREE.PerspectiveCamera(55, stage.clientWidth/stage.clientHeight, .1, 600);
   camera.position.set(0, 15, 56);
   const renderer = new THREE.WebGLRenderer({antialias:true, alpha:false, powerPreference:'high-performance'});
   renderer.setSize(stage.clientWidth, stage.clientHeight);
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, MOBILE ? 1.5 : 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   stage.appendChild(renderer.domElement);
-  const composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(stage.clientWidth, stage.clientHeight), 1.05, 0.55, 0.12));
+  const useComposer = renderer.capabilities.isWebGL2;
+  const composer = useComposer ? new EffectComposer(renderer) : null;
+  if (useComposer) {
+    composer.addPass(new RenderPass(scene, camera));
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(stage.clientWidth, stage.clientHeight), MOBILE ? 0.7 : 1.05, 0.55, 0.12));
+  } else {
+    console.info('constellation: postprocessing unavailable; rendering direct without bloom');
+  }
+  const render = () => { if (useComposer) composer.render(); else renderer.render(scene, camera); };
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true; controls.dampingFactor = .06;
-  controls.autoRotate = true; controls.autoRotateSpeed = .45;
+  controls.autoRotate = !MOBILE; controls.autoRotateSpeed = .45;
   controls.minDistance = 10; controls.maxDistance = 170;
 
   function glowTexture(color, hard){
@@ -161,7 +181,7 @@ async function boot(){
   const starTex = glowTexture('rgba(160,190,255,1)', false);
   const goldTex = glowTexture('#ffd97a', true);
   {
-    const n = 1800, pos = new Float32Array(n*3);
+    const n = MOBILE ? 700 : 1800, pos = new Float32Array(n*3);
     for(let i=0;i<n;i++){
       const r = 170 + Math.random()*230, th = Math.random()*Math.PI*2, ph = Math.acos(2*Math.random()-1);
       pos[i*3]=r*Math.sin(ph)*Math.cos(th); pos[i*3+1]=r*Math.cos(ph)*.6; pos[i*3+2]=r*Math.sin(ph)*Math.sin(th);
@@ -310,7 +330,7 @@ async function boot(){
     });
   });
 
-  const RAIN_N = 110;
+  const RAIN_N = MOBILE ? 40 : 110;
   const rainGeo = new THREE.BufferGeometry();
   const rainPos = new Float32Array(RAIN_N*3);
   const rainVel = [];
@@ -355,7 +375,30 @@ async function boot(){
   let camGoal = null, tgtGoal = null;
   function flyTo(pos, offset=9){ camGoal = pos.clone().add(new THREE.Vector3(offset*.55, offset*.45, offset)); tgtGoal = pos.clone(); if(motionPaused()) settleCamera(); }
   function flyHome(){ camGoal = HOME.pos.clone(); tgtGoal = HOME.tgt.clone(); if(motionPaused()) settleCamera(); }
-  function settleCamera(){ if(camGoal && tgtGoal){ camera.position.copy(camGoal); controls.target.copy(tgtGoal); camGoal=null; tgtGoal=null; controls.update(); composer.render(); } }
+
+  // ---- fit the whole field to the screen (all screens) ----
+  const fieldRoot = new THREE.Group();
+  orbs.forEach(o => fieldRoot.add(o));
+  latticeOrbs.forEach(o => fieldRoot.add(o));
+  scene.add(fieldRoot);
+  const fieldSphere = new THREE.Box3().setFromObject(fieldRoot).getBoundingSphere(new THREE.Sphere());
+  let userInteracted = false;
+  controls.addEventListener('start', () => { userInteracted = true; });
+  const fitDir = new THREE.Vector3(0, .28, 1).normalize();
+  function fitView(fly = true){
+    const vFov = THREE.MathUtils.degToRad(camera.fov);
+    const hFov = 2 * Math.atan(Math.tan(vFov / 2) * camera.aspect);
+    const fitDist = fieldSphere.radius / Math.sin(Math.min(vFov, hFov) / 2);
+    const dist = fitDist * 1.15;
+    HOME.pos.copy(fieldSphere.center).addScaledVector(fitDir, dist);
+    HOME.tgt.copy(fieldSphere.center);
+    camera.near = dist / 100; camera.far = dist * 10; camera.updateProjectionMatrix();
+    controls.maxDistance = dist * 2.5; controls.minDistance = fieldSphere.radius * .15;
+    window.__constellationFit = { sphereCenter: fieldSphere.center.toArray(), sphereRadius: fieldSphere.radius, cameraDistance: dist, fovDeg: camera.fov, aspect: camera.aspect };
+    if (fly && !motionPaused()) { camGoal = HOME.pos.clone(); tgtGoal = HOME.tgt.clone(); }
+    else { camera.position.copy(HOME.pos); controls.target.copy(HOME.tgt); camGoal = null; tgtGoal = null; controls.update(); render(); }
+  }
+  function settleCamera(){ if(camGoal && tgtGoal){ camera.position.copy(camGoal); controls.target.copy(tgtGoal); camGoal=null; tgtGoal=null; controls.update(); render(); } }
 
   // ---- trust-path mode ----
   const pathbar = document.getElementById('pathbar');
@@ -388,7 +431,7 @@ async function boot(){
     }
     d.path.forEach(n=>{ const o = orbs.find(x=>x.userData.estate.name===n); if(o) o.userData.halo.material.color.setHex(0xffd97a); });
     pathbar.textContent = `TRUST PATH · ${d.hops} hops · receipt ${d.receipt.sha256.slice(0,12)}… · ${d.path.join(' → ')}`;
-    composer.render();
+    render();
   }
 
   // ---- controls ----
@@ -408,7 +451,7 @@ async function boot(){
     threads.forEach(t=>{ t.line.material.opacity = spotlight ? .05 : .18; });
     vertThreads.forEach(t=>{ t.line.material.opacity = spotlight ? .3 : 0; });
     pulses.forEach(p=>{ if(p.kind==='vertical') p.pulse.material.opacity = spotlight ? .8 : 0; });
-    composer.render();
+    render();
   }
   [...tiers, null].forEach(t=>{
     const b = document.createElement('button');
@@ -422,13 +465,20 @@ async function boot(){
   pathBtn.textContent = '⇄ Path';
   pathBtn.className = 'dim';
   pathBtn.type = 'button'; pathBtn.setAttribute('aria-pressed', 'false');
-  pathBtn.onclick = ()=>{ pathMode = !pathMode; pathBtn.className = pathMode ? 'active' : 'dim'; pathBtn.setAttribute('aria-pressed', String(pathMode)); if(!pathMode) clearPath(); composer.render(); };
+  pathBtn.onclick = ()=>{ pathMode = !pathMode; pathBtn.className = pathMode ? 'active' : 'dim'; pathBtn.setAttribute('aria-pressed', String(pathMode)); if(!pathMode) clearPath(); render(); };
   ctrl.appendChild(pathBtn);
   const stormBtn = document.createElement('button');
   stormBtn.textContent = 'Animate pulse';
   stormBtn.type = 'button'; stormBtn.dataset.motionEffect = ''; stormBtn.disabled = motionPaused();
   stormBtn.onclick = ()=>{ storm = 1; };
   ctrl.appendChild(stormBtn);
+  const fitBtn = document.createElement('button');
+  fitBtn.textContent = 'Fit view';
+  fitBtn.type = 'button';
+  fitBtn.title = 'Fit the whole constellation to the screen';
+  fitBtn.setAttribute('aria-label', 'Fit constellation to screen');
+  fitBtn.onclick = () => { userInteracted = false; fitView(true); };
+  ctrl.appendChild(fitBtn);
 
   // ---- interaction ----
   const ray = new THREE.Raycaster(); const mouse = new THREE.Vector2();
@@ -446,8 +496,10 @@ async function boot(){
     const hit = ray.intersectObjects(pickables)[0];
     if(hit){
       const u = hit.object.userData;
-      tip.style.display='block'; tip.style.left=ev.clientX+'px'; tip.style.top=ev.clientY+'px';
       tip.textContent = (u.estate? u.estate.name : u.satellite.name) + ' · ' + u.state + (pathMode ? ' · pick for path' : '');
+      tip.style.display='block';
+      tip.style.left = Math.max(4, Math.min(ev.clientX, innerWidth - tip.offsetWidth - 20)) + 'px';
+      tip.style.top = Math.max(4, ev.clientY) + 'px';
       document.body.style.cursor='pointer';
     } else { tip.style.display='none'; document.body.style.cursor='default'; }
   });
@@ -580,27 +632,36 @@ async function boot(){
     rainGeo.attributes.position.needsUpdate = true;
     latticeOrbs.forEach((o,i)=>{ o.rotation.y = t*.8+i; o.rotation.x = t*.4; });
     controls.update();
-    composer.render();
+    render();
     frame = requestAnimationFrame(tick);
   }
   function syncMotion(){
     const paused = motionPaused();
-    controls.autoRotate = !paused; controls.enableDamping = !paused;
+    controls.autoRotate = !paused && !MOBILE; controls.enableDamping = !paused;
     if(paused && frame !== null){ cancelAnimationFrame(frame); frame=null; }
-    if(paused){ settleCamera(); composer.render(); }
+    if(paused){ settleCamera(); render(); }
     else if(frame === null) frame=requestAnimationFrame(tick);
   }
-  controls.addEventListener('change', ()=>{ if(motionPaused()) composer.render(); });
+  controls.addEventListener('change', ()=>{ if(motionPaused()) render(); });
   document.addEventListener('szl:motion-change', syncMotion);
   document.addEventListener('visibilitychange', syncMotion);
+  let fitResizeTimer = null;
   new ResizeObserver(()=>{
     if(!stage.clientWidth || !stage.clientHeight) return;
     camera.aspect = stage.clientWidth/stage.clientHeight; camera.updateProjectionMatrix();
-    renderer.setSize(stage.clientWidth, stage.clientHeight); composer.setSize(stage.clientWidth, stage.clientHeight); composer.render();
+    renderer.setSize(stage.clientWidth, stage.clientHeight);
+    if (useComposer) composer.setSize(stage.clientWidth, stage.clientHeight);
+    if (!userInteracted) { clearTimeout(fitResizeTimer); fitResizeTimer = setTimeout(()=> fitView(false), 150); }
+    render();
   }).observe(stage);
+  const legendEl = document.getElementById('legend');
+  const legendToggle = legendEl.querySelector('.legend-toggle');
+  if (legendToggle) legendToggle.addEventListener('click', () => { const open = legendEl.classList.toggle('open'); legendToggle.setAttribute('aria-expanded', String(open)); });
+  const statsEl2 = document.getElementById('stats');
+  if (statsEl2) statsEl2.addEventListener('click', () => { statsEl2.classList.toggle('expanded'); });
   document.getElementById('bootmsg').textContent = `${ESTATES.length} estates · ${LATTICE.length} satellites · ${tiers.length} territories · living orbits`;
   document.getElementById('boot').remove();
-  composer.render(); syncMotion();
+  fitView(!motionPaused()); render(); syncMotion();
 }
 boot().catch(()=>showFallback('HOLOGRAM UNAVAILABLE.', 'The renderer could not complete startup. No live map is claimed.'));
 </script>
