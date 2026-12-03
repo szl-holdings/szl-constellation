@@ -102,6 +102,26 @@ MAP_GEO_JS = r'''() => {
           legend: {left: lr.left, right: lr.right, bottom: lr.bottom}, legendOverlap, statsVisible};
 }'''
 
+WIRING_JS = r'''async () => {
+  const cards = document.querySelectorAll('#native-estates article.native-estate');
+  if (!cards.length) return {skipped: 'no directory cards rendered'};
+  const btn = cards[0].querySelector('button.show-in-field');
+  if (!btn) return {skipped: 'directory cards carry no show-in-field button'};
+  if (btn.disabled) return {skipped: 'show-in-field disabled (visual field not ready)'};
+  const name = cards[0].querySelector('h3') ? cards[0].querySelector('h3').textContent.trim() : '';
+  btn.click();
+  await new Promise(r => setTimeout(r, 250));
+  const panel = document.getElementById('panel');
+  const opened = panel.classList.contains('open') && panel.getAttribute('aria-hidden') === 'false';
+  const named = !!name && (panel.textContent || '').includes(name);
+  const focusedClose = !!(document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('close'));
+  document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+  await new Promise(r => setTimeout(r, 250));
+  const closed = !panel.classList.contains('open') && panel.getAttribute('aria-hidden') === 'true';
+  const focusReturned = !panel.contains(document.activeElement);
+  return {opened, named, focusedClose, closed, focusReturned};
+}'''
+
 
 def serve(port: int):
     """The real ASGI app; all external transport and operational reads denied."""
@@ -275,6 +295,18 @@ async def qualify(args):
                                     limit = math.sin(min(v_fov, h_fov) / 2) / 1.149
                                     check(label + ": auto-fit keeps the whole field in the frustum",
                                           fit["sphereRadius"] / fit["cameraDistance"] <= limit + 1e-9, fit)
+                            if path == "/" and width == 1280 and theme == "dark":
+                                wiring = await page.evaluate(WIRING_JS)
+                                if "skipped" in wiring:
+                                    skipped.append(label + ": directory wiring (" + wiring["skipped"] + ")")
+                                else:
+                                    observations.append({"name": label + " wiring", **wiring})
+                                    check(label + ": directory Show-in-field opens the panel with the estate name",
+                                          wiring["opened"] and wiring["named"], wiring)
+                                    check(label + ": panel open focuses the close control",
+                                          wiring["focusedClose"], wiring)
+                                    check(label + ": Escape closes the panel and returns focus outside it",
+                                          wiring["closed"] and wiring["focusReturned"], wiring)
                             check(label + ": reduced-motion state", await page.evaluate("document.documentElement.dataset.motion === 'paused' && document.getAnimations().every(a => a.playState !== 'running')"))
                             if width in {320, 1280}:
                                 await page.screenshot(path=str(output / f"{name}-{width}-{theme}.png"), full_page=True)
