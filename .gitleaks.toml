@@ -1,0 +1,24 @@
+# Gitleaks baseline for szl-holdings/szl-constellation - LAP152V CTO (production rail).
+# HONEST SCOPE: all default rules ACTIVE ([extend] useDefault = true).
+# Exactly ONE suppressed match is allowlisted, and only when BOTH hold:
+#   path = tools/verify_constellation.py  AND  the finding's line matches
+#   the hex-bounded CREDENTIAL_SELECTOR_REVISION digest assignment.
+# That constant is a git revision selector (40-hex commit id), not a secret:
+# it is printed into the receipt as selectorRevision and used as a git ref.
+# A real credential anywhere, including that file, still FAILS CI.
+
+title = "SZL szl-constellation gitleaks baseline (default rules active; one adjudicated false positive)"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "verify_constellation.py pins the credential-selector git revision as a 40-hex commit id; digest assignment only"
+condition = "AND"
+paths = [
+  '''^tools/verify_constellation\.py$''',
+]
+regexTarget = "line"
+regexes = [
+  '''CREDENTIAL_SELECTOR_REVISION\s*=\s*"[0-9a-f]{40}"''',
+]
