@@ -7,6 +7,9 @@ verifier convention). /api/c2/verify recomputes posted chains server-side.
 Public synthetic - no public effector. Lambda advisory. Doctrine v11.
 """
 
+# SZL Holo Space v2
+from szl_holo_space_v2 import SZL_HOLO_CSS, SZL_HOLO_HEAD
+
 # SZL Holographic Space Fabric v2
 from szl_hologram_assets import A11OY_HOLO_CSS, A11OY_HOLO_HEAD, merge_hologram_css, merge_hologram_head
 import ast, hashlib, json, math, os, random, time, urllib.request
@@ -1018,7 +1021,7 @@ def family_html(f):
 
 def build_consoles():
     import gradio as gr
-    with gr.Blocks(title="SZL Constellation - Consoles", fill_width=True) as demo:
+    with gr.Blocks(title="SZL Constellation - Consoles", fill_width=True, css=SZL_HOLO_CSS, head=SZL_HOLO_HEAD) as demo:
         gr.HTML("""<a class="console-skip" href="#console-main">Skip to main content</a><div class="console-identity"><img src="/assets/szl/szl-icon-32.svg" alt="SZL Holdings" width="40" height="40"><div><strong>CONSTELLATION</strong><small>SZL Holdings · source and evidence</small></div></div>
         <nav class="backbar" aria-label="Constellation navigation"><a href="/">Estate map</a><a href="/atlas/">Live public 3D atlas</a><a href="/c2">C2 reference</a><a href="/fabric">Shader fabric</a><a href="/api/constellation/manifest">Declared manifest</a><button type="button" data-theme-toggle>Light theme</button><button type="button" data-motion-toggle aria-pressed="false">Pause motion</button></nav>
         <h1 class="console-title" id="console-main" tabindex="-1">Vertical consoles</h1>
