@@ -25,6 +25,10 @@
 
 ---
 
+## Scope and data boundary
+
+The renderer projects the canonical estate registry in `estates.json` into the field. Clinical scope is UNKNOWN: the excerpt does not state that the repository is non-clinical, define patient-data or PHI acceptance, or state that it is synthetic-only.
+
 ## What this is
 
 A holographic, computable map of the whole SZL Holdings estate. Every orb on the field is a real repository, kernel, model, or dataset — and crucially, the renderer is governed by the same doctrine as the rest of the stack: **nothing glows that didn't earn it.**
@@ -169,3 +173,12 @@ labeled **NOT model execution or release readiness**. Missing access, changed
 revision, or invalid metadata fails closed without reusing stale status.
 No credentials or provider mutations are needed. See
 [the atlas evidence protocol](docs/PUBLIC_FRONTIER_ATLAS_20261117.md).
+
+
+
+## What this is NOT
+
+- The README claims no runtime deployment of the Shader Fabric; the engine is source-live, and the Gradio Space runs the archive panels (Sept 8 image).
+- Verification proves integrity and origin, never accuracy.
+- UNKNOWN estates carry no claim; malformed entries are dropped at admission, and INVALID comparisons render nothing while the HUD counts the drop.
+- Missing WebGL produces a static fallback notice, not a fake interface.
