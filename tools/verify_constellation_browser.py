@@ -122,6 +122,17 @@ WIRING_JS = r'''async () => {
   return {opened, named, focusedClose, closed, focusReturned};
 }'''
 
+# Puts the middle of the visual field in the middle of the viewport, where a
+# person's pointer or thumb lands, and reports where the field is.
+FIELD_JS = r'''() => {
+  const stage = document.querySelector('.native-stage');
+  const top = stage.getBoundingClientRect().top + scrollY;
+  window.scrollTo({top: Math.max(0, top + stage.offsetHeight / 2 - innerHeight / 2), behavior: 'instant'});
+  const r = stage.getBoundingClientRect();
+  return {left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height),
+          x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), scrollY: Math.round(scrollY)};
+}'''
+
 # A full-page screenshot shows content a person cannot reach, so it never
 # caught a root that refused to scroll. This reads where ordinary input left
 # the page, whether the viewport or a scrolling body holds the overflow.
@@ -383,6 +394,22 @@ async def qualify(args):
                       geo["controlsInside"] and not geo["legendOverlap"] and geo["statsVisible"], geo)
                 await page.screenshot(path=str(output / "map-740x360-landscape.png"), full_page=True)
                 check("map landscape: no script errors or operational writes", not errors and not writes, {"errors": errors, "writes": writes})
+                await context.close()
+
+                context, page, errors, writes, _ = await open_page("/", 1280)
+                if not await page.locator("#scene canvas").count():
+                    skipped.append("map 1280px: pointer sweep (no WebGL canvas)")
+                else:
+                    # Hover runs a raycast on every move; sweep rows across the
+                    # whole field so the pointer crosses orbs, glows and space.
+                    field = await page.evaluate(FIELD_JS)
+                    await page.wait_for_timeout(250)
+                    for row in range(1, 13):
+                        y = field["top"] + field["height"] * row / 13
+                        await page.mouse.move(field["left"] + 8, y)
+                        await page.mouse.move(field["left"] + field["width"] - 8, y, steps=60)
+                    check("map 1280px: moving a pointer across the visual field raises no script errors",
+                          not errors and not writes, {"errors": errors[:5], "writes": writes})
                 await context.close()
 
                 context, page, errors, writes, state = await open_page("/c2", 320, mode="scenario")

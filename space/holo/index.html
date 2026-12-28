@@ -216,6 +216,8 @@ async function boot(){
   }
 
   const hex = c => '#'+c.toString(16).padStart(6,'0');
+  // Cast pickables without recursion: each orb carries its glow sprite as a
+  // child, and a hit on that sprite names no estate or satellite.
   const orbs = [], threads = [], pulses = [], pickables = [];
   const nodePos = {};
 
@@ -557,7 +559,7 @@ async function boot(){
   addEventListener('pointermove', ev=>{
     if(!pointerOnStage(ev)){ tip.style.display='none'; document.body.style.cursor='default'; return; }
     ray.setFromCamera(mouse, camera);
-    const hit = ray.intersectObjects(pickables)[0];
+    const hit = ray.intersectObjects(pickables, false)[0];
     if(hit){
       const u = hit.object.userData;
       tip.textContent = (u.estate? u.estate.name : u.satellite.name) + ' · ' + u.state + (pathMode ? ' · pick for path' : '');
@@ -632,7 +634,7 @@ async function boot(){
   addEventListener('click', ev=>{
     if(!pointerOnStage(ev)) return;
     ray.setFromCamera(mouse, camera);
-    const hit = ray.intersectObjects(pickables)[0];
+    const hit = ray.intersectObjects(pickables, false)[0];
     if(pathMode){
       if(!hit){ clearPath(); return; }
       const u = hit.object.userData;
