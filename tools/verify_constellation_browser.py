@@ -242,6 +242,46 @@ async def qualify(args):
         await page.wait_for_timeout(100)
         check(name + ": a person can scroll to the end of the page", reach["reachedEnd"], reach)
 
+    async def field_gesture(page, gesture):
+        # Each gesture starts on the field; a still baseline makes a changed
+        # canvas mean the camera moved, not an animation.
+        start = await page.evaluate(FIELD_JS)
+        await page.wait_for_timeout(250)
+        canvas = page.locator("#scene canvas")
+        before = await canvas.screenshot()
+        await page.wait_for_timeout(300)
+        still = before == await canvas.screenshot()
+        x, y = start["x"], start["y"]
+        if gesture in {"wheel", "ctrl-wheel"}:
+            await page.mouse.move(x, y)
+            if gesture == "ctrl-wheel":
+                await page.keyboard.down("Control")
+            for _ in range(3):
+                await page.mouse.wheel(0, 300 if gesture == "wheel" else -300)
+                await page.wait_for_timeout(80)
+            if gesture == "ctrl-wheel":
+                await page.keyboard.up("Control")
+        else:
+            # Finger paths: one finger up, one finger sideways, or two apart.
+            paths = {"swipe-up": [(0, 0, 0, -300)], "drag-sideways": [(0, 0, 150, 0)],
+                     "pinch": [(-40, 0, -120, 0), (40, 0, 120, 0)]}[gesture]
+            def points(step):
+                return [{"x": x + ox + dx * step / 12, "y": y + oy + dy * step / 12, "id": index}
+                        for index, (ox, oy, dx, dy) in enumerate(paths)]
+            cdp = await page.context.new_cdp_session(page)
+            await cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": points(0)})
+            for step in range(1, 13):
+                await cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": points(step)})
+                await page.wait_for_timeout(16)
+            await cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            await cdp.detach()
+        await page.wait_for_timeout(400)
+        scroll_y = await page.evaluate("Math.round(scrollY)")
+        hint = await page.evaluate("(() => { const h = document.getElementById('field-hint'); return h && !h.hidden && h.checkVisibility() ? h.textContent.trim() : null; })()")
+        after = await canvas.screenshot() if scroll_y == start["scrollY"] else None
+        return {"gesture": gesture, "start": start, "scrollY": scroll_y, "pageMoved": scroll_y != start["scrollY"],
+                "baselineStill": still, "fieldChanged": after is not None and after != before, "hint": hint}
+
     environment = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT", "WINDIR") if key in os.environ}
     environment.update(GRADIO_ANALYTICS_ENABLED="false", HF_HUB_OFFLINE="1", PYTHONDONTWRITEBYTECODE="1")
     with (output / "local-runtime.log").open("w") as log:
@@ -411,6 +451,31 @@ async def qualify(args):
                     check("map 1280px: moving a pointer across the visual field raises no script errors",
                           not errors and not writes, {"errors": errors[:5], "writes": writes})
                 await context.close()
+
+                for width, height, extra in ((1280, 1000, {}), (375, 812, {"has_touch": True, "is_mobile": True})):
+                    context, page, errors, writes, _ = await open_page("/", width, height=height, **extra)
+                    label = f"map {width}px " + ("touch" if extra else "pointer")
+                    if not await page.locator("#scene canvas").count():
+                        skipped.append(label + ": field gestures (no WebGL canvas)")
+                    elif extra:
+                        swipe = await field_gesture(page, "swipe-up")
+                        check(label + ": an up-or-down swipe over the visual field scrolls the page", swipe["pageMoved"], swipe)
+                        drag = await field_gesture(page, "drag-sideways")
+                        check(label + ": a sideways drag over the visual field turns it and leaves the page still",
+                              drag["baselineStill"] and drag["fieldChanged"] and not drag["pageMoved"], drag)
+                        pinch = await field_gesture(page, "pinch")
+                        check(label + ": a pinch over the visual field zooms it and leaves the page still",
+                              pinch["baselineStill"] and pinch["fieldChanged"] and not pinch["pageMoved"], pinch)
+                    else:
+                        wheel = await field_gesture(page, "wheel")
+                        check(label + ": a plain wheel over the visual field scrolls the page", wheel["pageMoved"], wheel)
+                        check(label + ": the field says how to zoom when a wheel scrolls past it",
+                              bool(wheel["hint"]) and "Ctrl" in wheel["hint"], wheel)
+                        zoom = await field_gesture(page, "ctrl-wheel")
+                        check(label + ": Ctrl + wheel over the visual field zooms it and leaves the page still",
+                              zoom["baselineStill"] and zoom["fieldChanged"] and not zoom["pageMoved"], zoom)
+                    check(label + ": field gestures raise no script errors or operational writes", not errors and not writes, {"errors": errors[:5], "writes": writes})
+                    await context.close()
 
                 context, page, errors, writes, state = await open_page("/c2", 320, mode="scenario")
                 check("C2 mobile rail remains visible", await page.locator("#rail").is_visible())
