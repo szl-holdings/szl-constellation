@@ -122,6 +122,20 @@ WIRING_JS = r'''async () => {
   return {opened, named, focusedClose, closed, focusReturned};
 }'''
 
+# A full-page screenshot shows content a person cannot reach, so it never
+# caught a root that refused to scroll. This reads where ordinary input left
+# the page, whether the viewport or a scrolling body holds the overflow.
+SCROLL_JS = r'''() => {
+  const root = document.scrollingElement, body = document.body;
+  const rootEnd = root.scrollHeight - root.clientHeight;
+  const bodyEnd = body.scrollHeight - body.clientHeight;
+  const bodyScrolls = body !== root && bodyEnd > 2 && /(auto|scroll)/.test(getComputedStyle(body).overflowY);
+  return {rootScrollTop: Math.round(root.scrollTop), rootEnd, bodyScrollTop: Math.round(body.scrollTop), bodyEnd,
+          reachedEnd: root.scrollTop >= rootEnd - 2 && (!bodyScrolls || body.scrollTop >= bodyEnd - 2),
+          rootOverflowY: getComputedStyle(document.documentElement).overflowY,
+          bodyOverflowY: getComputedStyle(body).overflowY};
+}'''
+
 
 def serve(port: int):
     """The real ASGI app; all external transport and operational reads denied."""
@@ -197,6 +211,25 @@ async def qualify(args):
               and (result["consoleContentWidth"] is None or result["viewport"] > 640
                    or result["consoleContentWidth"] >= result["viewport"] - 48)
               and not any(result[key] for key in ("overflow", "targets", "unlabeled", "textFailures", "uncertain")), result)
+
+    async def check_scroll_reach(name, page):
+        # Wheel from the top-left gutter, outside the visual field and the fixed
+        # overlays, until the page stops moving, then return to the top so the
+        # later geometry checks see the page as it loaded.
+        await page.mouse.move(2, 2)
+        position, still = None, 0
+        for _ in range(200):
+            await page.mouse.wheel(0, 1000)
+            await page.wait_for_timeout(60)
+            now = await page.evaluate("[document.scrollingElement.scrollTop, document.body.scrollTop]")
+            still = still + 1 if now == position else 0
+            position = now
+            if still >= 5:
+                break
+        reach = await page.evaluate(SCROLL_JS)
+        await page.evaluate("document.scrollingElement.scrollTo({top: 0, behavior: 'instant'}); document.body.scrollTo({top: 0, behavior: 'instant'})")
+        await page.wait_for_timeout(100)
+        check(name + ": a person can scroll to the end of the page", reach["reachedEnd"], reach)
 
     environment = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT", "WINDIR") if key in os.environ}
     environment.update(GRADIO_ANALYTICS_ENABLED="false", HF_HUB_OFFLINE="1", PYTHONDONTWRITEBYTECODE="1")
@@ -281,6 +314,8 @@ async def qualify(args):
                             label = f"{name} {width}px {theme}"
                             inspect_result(label, await page.evaluate(INSPECT_JS, {"forced": False}))
                             check(label + ": no script errors or operational writes", not errors and not writes, {"errors": errors, "writes": writes})
+                            if theme == "dark":
+                                await check_scroll_reach(label, page)
                             if path == "/" and width in {320, 375, 430, 1280}:
                                 geo = await page.evaluate(MAP_GEO_JS)
                                 check(label + ": open panel fits inside the viewport", geo["panelInside"], geo)
@@ -340,6 +375,7 @@ async def qualify(args):
 
                 context, page, errors, writes, _ = await open_page("/", 740, height=360)
                 inspect_result("map 740x360 landscape", await page.evaluate(INSPECT_JS, {"forced": False}))
+                await check_scroll_reach("map 740x360 landscape", page)
                 geo = await page.evaluate(MAP_GEO_JS)
                 check("map 740x360 landscape: docked panel fits inside the viewport",
                       geo["panelInside"] and geo["panel"]["width"] <= 0.93 * 740, geo)
