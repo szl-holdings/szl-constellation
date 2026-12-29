@@ -122,6 +122,31 @@ WIRING_JS = r'''async () => {
   return {opened, named, focusedClose, closed, focusReturned};
 }'''
 
+# Puts the middle of the visual field in the middle of the viewport, where a
+# person's pointer or thumb lands, and reports where the field is.
+FIELD_JS = r'''() => {
+  const stage = document.querySelector('.native-stage');
+  const top = stage.getBoundingClientRect().top + scrollY;
+  window.scrollTo({top: Math.max(0, top + stage.offsetHeight / 2 - innerHeight / 2), behavior: 'instant'});
+  const r = stage.getBoundingClientRect();
+  return {left: Math.round(r.left), top: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height),
+          x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), scrollY: Math.round(scrollY)};
+}'''
+
+# A full-page screenshot shows content a person cannot reach, so it never
+# caught a root that refused to scroll. This reads where ordinary input left
+# the page, whether the viewport or a scrolling body holds the overflow.
+SCROLL_JS = r'''() => {
+  const root = document.scrollingElement, body = document.body;
+  const rootEnd = root.scrollHeight - root.clientHeight;
+  const bodyEnd = body.scrollHeight - body.clientHeight;
+  const bodyScrolls = body !== root && bodyEnd > 2 && /(auto|scroll)/.test(getComputedStyle(body).overflowY);
+  return {rootScrollTop: Math.round(root.scrollTop), rootEnd, bodyScrollTop: Math.round(body.scrollTop), bodyEnd,
+          reachedEnd: root.scrollTop >= rootEnd - 2 && (!bodyScrolls || body.scrollTop >= bodyEnd - 2),
+          rootOverflowY: getComputedStyle(document.documentElement).overflowY,
+          bodyOverflowY: getComputedStyle(body).overflowY};
+}'''
+
 
 def serve(port: int):
     """The real ASGI app; all external transport and operational reads denied."""
@@ -197,6 +222,65 @@ async def qualify(args):
               and (result["consoleContentWidth"] is None or result["viewport"] > 640
                    or result["consoleContentWidth"] >= result["viewport"] - 48)
               and not any(result[key] for key in ("overflow", "targets", "unlabeled", "textFailures", "uncertain")), result)
+
+    async def check_scroll_reach(name, page):
+        # Wheel from the top-left gutter, outside the visual field and the fixed
+        # overlays, until the page stops moving, then return to the top so the
+        # later geometry checks see the page as it loaded.
+        await page.mouse.move(2, 2)
+        position, still = None, 0
+        for _ in range(200):
+            await page.mouse.wheel(0, 1000)
+            await page.wait_for_timeout(60)
+            now = await page.evaluate("[document.scrollingElement.scrollTop, document.body.scrollTop]")
+            still = still + 1 if now == position else 0
+            position = now
+            if still >= 5:
+                break
+        reach = await page.evaluate(SCROLL_JS)
+        await page.evaluate("document.scrollingElement.scrollTo({top: 0, behavior: 'instant'}); document.body.scrollTo({top: 0, behavior: 'instant'})")
+        await page.wait_for_timeout(100)
+        check(name + ": a person can scroll to the end of the page", reach["reachedEnd"], reach)
+
+    async def field_gesture(page, gesture):
+        # Each gesture starts on the field; a still baseline makes a changed
+        # canvas mean the camera moved, not an animation.
+        start = await page.evaluate(FIELD_JS)
+        await page.wait_for_timeout(250)
+        canvas = page.locator("#scene canvas")
+        before = await canvas.screenshot()
+        await page.wait_for_timeout(300)
+        still = before == await canvas.screenshot()
+        x, y = start["x"], start["y"]
+        if gesture in {"wheel", "ctrl-wheel"}:
+            await page.mouse.move(x, y)
+            if gesture == "ctrl-wheel":
+                await page.keyboard.down("Control")
+            for _ in range(3):
+                await page.mouse.wheel(0, 300 if gesture == "wheel" else -300)
+                await page.wait_for_timeout(80)
+            if gesture == "ctrl-wheel":
+                await page.keyboard.up("Control")
+        else:
+            # Finger paths: one finger up, one finger sideways, or two apart.
+            paths = {"swipe-up": [(0, 0, 0, -300)], "drag-sideways": [(0, 0, 150, 0)],
+                     "pinch": [(-40, 0, -120, 0), (40, 0, 120, 0)]}[gesture]
+            def points(step):
+                return [{"x": x + ox + dx * step / 12, "y": y + oy + dy * step / 12, "id": index}
+                        for index, (ox, oy, dx, dy) in enumerate(paths)]
+            cdp = await page.context.new_cdp_session(page)
+            await cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": points(0)})
+            for step in range(1, 13):
+                await cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": points(step)})
+                await page.wait_for_timeout(16)
+            await cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            await cdp.detach()
+        await page.wait_for_timeout(400)
+        scroll_y = await page.evaluate("Math.round(scrollY)")
+        hint = await page.evaluate("(() => { const h = document.getElementById('field-hint'); return h && !h.hidden && h.checkVisibility() ? h.textContent.trim() : null; })()")
+        after = await canvas.screenshot() if scroll_y == start["scrollY"] else None
+        return {"gesture": gesture, "start": start, "scrollY": scroll_y, "pageMoved": scroll_y != start["scrollY"],
+                "baselineStill": still, "fieldChanged": after is not None and after != before, "hint": hint}
 
     environment = {key: os.environ[key] for key in ("PATH", "SYSTEMROOT", "WINDIR") if key in os.environ}
     environment.update(GRADIO_ANALYTICS_ENABLED="false", HF_HUB_OFFLINE="1", PYTHONDONTWRITEBYTECODE="1")
@@ -281,6 +365,8 @@ async def qualify(args):
                             label = f"{name} {width}px {theme}"
                             inspect_result(label, await page.evaluate(INSPECT_JS, {"forced": False}))
                             check(label + ": no script errors or operational writes", not errors and not writes, {"errors": errors, "writes": writes})
+                            if theme == "dark":
+                                await check_scroll_reach(label, page)
                             if path == "/" and width in {320, 375, 430, 1280}:
                                 geo = await page.evaluate(MAP_GEO_JS)
                                 check(label + ": open panel fits inside the viewport", geo["panelInside"], geo)
@@ -340,6 +426,7 @@ async def qualify(args):
 
                 context, page, errors, writes, _ = await open_page("/", 740, height=360)
                 inspect_result("map 740x360 landscape", await page.evaluate(INSPECT_JS, {"forced": False}))
+                await check_scroll_reach("map 740x360 landscape", page)
                 geo = await page.evaluate(MAP_GEO_JS)
                 check("map 740x360 landscape: docked panel fits inside the viewport",
                       geo["panelInside"] and geo["panel"]["width"] <= 0.93 * 740, geo)
@@ -348,6 +435,47 @@ async def qualify(args):
                 await page.screenshot(path=str(output / "map-740x360-landscape.png"), full_page=True)
                 check("map landscape: no script errors or operational writes", not errors and not writes, {"errors": errors, "writes": writes})
                 await context.close()
+
+                context, page, errors, writes, _ = await open_page("/", 1280)
+                if not await page.locator("#scene canvas").count():
+                    skipped.append("map 1280px: pointer sweep (no WebGL canvas)")
+                else:
+                    # Hover runs a raycast on every move; sweep rows across the
+                    # whole field so the pointer crosses orbs, glows and space.
+                    field = await page.evaluate(FIELD_JS)
+                    await page.wait_for_timeout(250)
+                    for row in range(1, 13):
+                        y = field["top"] + field["height"] * row / 13
+                        await page.mouse.move(field["left"] + 8, y)
+                        await page.mouse.move(field["left"] + field["width"] - 8, y, steps=60)
+                    check("map 1280px: moving a pointer across the visual field raises no script errors",
+                          not errors and not writes, {"errors": errors[:5], "writes": writes})
+                await context.close()
+
+                for width, height, extra in ((1280, 1000, {}), (375, 812, {"has_touch": True, "is_mobile": True})):
+                    context, page, errors, writes, _ = await open_page("/", width, height=height, **extra)
+                    label = f"map {width}px " + ("touch" if extra else "pointer")
+                    if not await page.locator("#scene canvas").count():
+                        skipped.append(label + ": field gestures (no WebGL canvas)")
+                    elif extra:
+                        swipe = await field_gesture(page, "swipe-up")
+                        check(label + ": an up-or-down swipe over the visual field scrolls the page", swipe["pageMoved"], swipe)
+                        drag = await field_gesture(page, "drag-sideways")
+                        check(label + ": a sideways drag over the visual field turns it and leaves the page still",
+                              drag["baselineStill"] and drag["fieldChanged"] and not drag["pageMoved"], drag)
+                        pinch = await field_gesture(page, "pinch")
+                        check(label + ": a pinch over the visual field zooms it and leaves the page still",
+                              pinch["baselineStill"] and pinch["fieldChanged"] and not pinch["pageMoved"], pinch)
+                    else:
+                        wheel = await field_gesture(page, "wheel")
+                        check(label + ": a plain wheel over the visual field scrolls the page", wheel["pageMoved"], wheel)
+                        check(label + ": the field says how to zoom when a wheel scrolls past it",
+                              bool(wheel["hint"]) and "Ctrl" in wheel["hint"], wheel)
+                        zoom = await field_gesture(page, "ctrl-wheel")
+                        check(label + ": Ctrl + wheel over the visual field zooms it and leaves the page still",
+                              zoom["baselineStill"] and zoom["fieldChanged"] and not zoom["pageMoved"], zoom)
+                    check(label + ": field gestures raise no script errors or operational writes", not errors and not writes, {"errors": errors[:5], "writes": writes})
+                    await context.close()
 
                 context, page, errors, writes, state = await open_page("/c2", 320, mode="scenario")
                 check("C2 mobile rail remains visible", await page.locator("#rail").is_visible())

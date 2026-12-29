@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SZL Constellation</title>
 <style>
-  html,body{margin:0;height:100%;background:#020409;overflow:hidden;font-family:ui-sans-serif,system-ui,'Segoe UI',sans-serif;color:#e6edfb}
+  html,body{margin:0;height:100%;background:#020409;overflow-x:hidden;overflow-y:auto;font-family:ui-sans-serif,system-ui,'Segoe UI',sans-serif;color:#e6edfb}
   :root{--sat:env(safe-area-inset-top,0px);--sar:env(safe-area-inset-right,0px);--sab:env(safe-area-inset-bottom,0px);--sal:env(safe-area-inset-left,0px)}
   #scene{position:fixed;inset:0}
   .vignette{position:fixed;inset:0;pointer-events:none;background:radial-gradient(120% 90% at 50% 42%,transparent 50%,rgba(1,2,6,.9) 100%)}
@@ -77,6 +77,10 @@
     #stats{max-height:1.7em;overflow:hidden}
     #panel{width:min(420px,92vw);height:100dvh}
   }
+  /* Shown for a moment when a wheel or swipe over the field moves the page instead;
+     the stage stays dark in both themes, so it uses the stage overlay colours. */
+  .native-stage .field-hint{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);z-index:30;width:max-content;max-width:calc(100% - 32px);padding:8px 14px;border:1px solid #2b3749;border-radius:10px;background:#111722;color:#f1f4f8;font:600 13px/1.5 var(--font-body);text-align:center;pointer-events:none}
+  .native-stage .field-hint[hidden]{display:none}
 </style>
 <link rel="icon" href="/assets/szl/szl-icon-32.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/assets/szl/szl-tokens.css">
@@ -89,7 +93,7 @@
 <main class="native-main">
 <section class="native-intro" aria-labelledby="map-title"><p class="native-eyebrow">Historical topology · current source checks</p><h1 id="map-title">SZL Constellation</h1><p>Explore the declared relationships across the SZL estate. The visual field and the searchable directory share the bundled topology; its dated counts are not a current public inventory.</p></section>
 <section class="native-stage" aria-label="Interactive estate visualization">
-<div id="scene" role="region" aria-label="Visual estate field; use the searchable directory below for text navigation"></div><div class="vignette" aria-hidden="true"></div>
+<div id="scene" role="region" aria-label="Visual estate field; use the searchable directory below for text navigation"></div><div class="vignette" aria-hidden="true"></div><div id="field-hint" class="field-hint" role="status" hidden></div>
 <div id="boot" role="status"><div class="sig">Source visualization</div><div class="big">SZL CONSTELLATION</div><div class="sub" id="bootmsg">Loading the estate field…</div></div>
 <div id="stats" role="status" aria-live="off">Source counts pending renderer startup.</div><div id="pathbar" role="status"></div><div id="controls" aria-label="Visual field controls"></div>
 <div id="fallback" role="status"><div class="box"><b>HOLOGRAM UNAVAILABLE.</b><p>The WebGL renderer or its pinned library could not be loaded. The text directory below reads the bundled manifest independently.</p><a href="#directory">Explore the estate directory</a> · <a href="/panels">Open consoles</a></div></div>
@@ -172,6 +176,27 @@ async function boot(){
   controls.enableDamping = true; controls.dampingFactor = .06;
   controls.autoRotate = !MOBILE; controls.autoRotateSpeed = .45;
   controls.minDistance = 10; controls.maxDistance = 170;
+  // Cooperative gestures, after Google Maps (gestureHandling: 'cooperative') and
+  // Mapbox GL JS (cooperativeGestures). OrbitControls sets touch-action to none and
+  // takes every wheel, so a field filling most of the screen trapped the page. Over
+  // the field a plain wheel and an up-or-down swipe now move the page; Ctrl or
+  // Command with the wheel, a pinch, or a sideways drag still move the field.
+  renderer.domElement.style.touchAction = 'pan-y';
+  const fieldHint = document.getElementById('field-hint');
+  let fieldHintTimer = 0;
+  const showFieldHint = text => {
+    if (fieldHint.hidden || fieldHint.textContent !== text) { fieldHint.textContent = text; fieldHint.hidden = false; }
+    clearTimeout(fieldHintTimer);
+    fieldHintTimer = setTimeout(() => { fieldHint.hidden = true; }, 2500);
+  };
+  stage.addEventListener('wheel', event => {
+    if (event.ctrlKey || event.metaKey) return;
+    event.stopPropagation();
+    showFieldHint('Scrolling moves the page. Hold Ctrl or Command while scrolling to zoom the field.');
+  }, { capture: true, passive: true });
+  renderer.domElement.addEventListener('pointercancel', event => {
+    if (event.pointerType === 'touch') showFieldHint('Swiping up or down moves the page. Drag sideways to turn the field, or pinch to zoom.');
+  });
 
   function glowTexture(color, hard){
     const c = document.createElement('canvas'); c.width = c.height = 128;
@@ -216,6 +241,8 @@ async function boot(){
   }
 
   const hex = c => '#'+c.toString(16).padStart(6,'0');
+  // Cast pickables without recursion: each orb carries its glow sprite as a
+  // child, and a hit on that sprite names no estate or satellite.
   const orbs = [], threads = [], pulses = [], pickables = [];
   const nodePos = {};
 
@@ -557,7 +584,7 @@ async function boot(){
   addEventListener('pointermove', ev=>{
     if(!pointerOnStage(ev)){ tip.style.display='none'; document.body.style.cursor='default'; return; }
     ray.setFromCamera(mouse, camera);
-    const hit = ray.intersectObjects(pickables)[0];
+    const hit = ray.intersectObjects(pickables, false)[0];
     if(hit){
       const u = hit.object.userData;
       tip.textContent = (u.estate? u.estate.name : u.satellite.name) + ' · ' + u.state + (pathMode ? ' · pick for path' : '');
@@ -632,7 +659,7 @@ async function boot(){
   addEventListener('click', ev=>{
     if(!pointerOnStage(ev)) return;
     ray.setFromCamera(mouse, camera);
-    const hit = ray.intersectObjects(pickables)[0];
+    const hit = ray.intersectObjects(pickables, false)[0];
     if(pathMode){
       if(!hit){ clearPath(); return; }
       const u = hit.object.userData;
